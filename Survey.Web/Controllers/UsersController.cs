@@ -22,6 +22,7 @@ using System.Data.OleDb;
 using System.IO;
 using System.Linq;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text.Encodings.Web;
 using System.Threading.Tasks;
 using static System.Net.WebRequestMethods;
@@ -174,9 +175,15 @@ namespace Survey.Web.Controllers
 
                 try
                 {
-                    var DefaultPassword = new ConfigurationBuilder().AddJsonFile("appsettings.json").Build().GetSection("AppSettings")["DefaultPassword"];
-                    var DefaultEmail = new ConfigurationBuilder().AddJsonFile("appsettings.json").Build().GetSection("AppSettings")["DefaultEmail"];
-                    var DefaultLink = new ConfigurationBuilder().AddJsonFile("appsettings.json").Build().GetSection("AppSettings")["DefaultLink"];
+                    var defaultEmail = _configuration["AppSettings:DefaultEmail"];
+                    var defaultLink = _configuration["AppSettings:DefaultLink"];
+                    if (string.IsNullOrWhiteSpace(defaultEmail) ||
+                        !Uri.TryCreate(defaultLink, UriKind.Absolute, out var invitationUri) ||
+                        (invitationUri.Scheme != Uri.UriSchemeHttps && invitationUri.Scheme != Uri.UriSchemeHttp))
+                    {
+                        ModelState.AddModelError(string.Empty, "User import is not configured. Set AppSettings:DefaultEmail and an HTTP(S) AppSettings:DefaultLink.");
+                        return View("ImportUsers");
+                    }
                     var fileextension = Path.GetExtension(FormFile.FileName);
                     var filename = Guid.NewGuid().ToString() + fileextension;
                     var filepath = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "UploadsUsers", filename);
@@ -212,16 +219,29 @@ namespace Survey.Web.Controllers
                                 student.EmailConfirmed = true;
                                 student.NormalizedUserName = row.Cell(1).Value.ToString().ToUpper();
                                 student.NormalizedEmail = row.Cell(1).Value.ToString().ToUpper();
-                                IdentityResult result = await _userManager.CreateAsync(student, DefaultPassword);
+                                var passwordBytes = new byte[32];
+                                using (var randomNumberGenerator = RandomNumberGenerator.Create())
+                                {
+                                    randomNumberGenerator.GetBytes(passwordBytes);
+                                }
+                                var initialPassword = Convert.ToBase64String(passwordBytes).TrimEnd('=').Replace('+', '-').Replace('/', '_') + "aA1!";
+                                IdentityResult result = await _userManager.CreateAsync(student, initialPassword);
+                                if (!result.Succeeded)
+                                {
+                                    foreach (var error in result.Errors)
+                                    {
+                                        ModelState.AddModelError(string.Empty, error.Description);
+                                    }
 
-                                if (!student.Email.Contains(DefaultEmail))
-                                {
-                                    var email = _emailSender.SendEmailAsync(student.Email, "New user", $"<br><br>Pershendetje, <br/>Sapo jeni shtuar si perdorues ne RiVlersim, aplikacion ky nga kolegji Riinvest per krijimin e anketave.<br/>Kliko <a href={HtmlEncoder.Default.Encode(DefaultLink)}> ketu</a> per te vazhdua ne platformen RiVlersim <br/> Ju mund te qasini me keto kredenciale <br/>Email: {student.Email} <br/>Password: {DefaultPassword}");
+                                    return View("ImportUsers");
                                 }
-                                else
+
+                                var emailBody = $"<br><br>Pershendetje, <br/>Sapo jeni shtuar si perdorues ne RiVlersim, aplikacion ky nga kolegji Riinvest per krijimin e anketave.<br/>Kliko <a href=\"{HtmlEncoder.Default.Encode(invitationUri.ToString())}\"> ketu</a> per te vazhdua ne platformen RiVlersim <br/> Ju mund te qasini me keto kredenciale <br/>Email: {HtmlEncoder.Default.Encode(student.Email)} <br/>Password: {initialPassword}";
+                                if (student.Email.EndsWith(defaultEmail, StringComparison.OrdinalIgnoreCase))
                                 {
-                                    var email = _emailSender.SendEmailAsync(student.Email, "New user", $"<br><br>Pershendetje, <br/>Sapo jeni shtuar si perdorues ne RiVlersim, aplikacion ky nga kolegji Riinvest per krijimin e anketave.<br/>Kliko <a href={HtmlEncoder.Default.Encode(DefaultLink)}> ketu</a> per te vazhdua ne platformen RiVlersim <br/> Ju mund te qasini me keto kredenciale <br/>Email: {student.Email} <br/>Password: {DefaultPassword} <br/> Apo permes Google Account Authentification qe ju eshte ofruar nga Kolegji Riinvest ");
+                                    emailBody += " <br/> Apo permes Google Account Authentification qe ju eshte ofruar nga Kolegji Riinvest ";
                                 }
+                                await _emailSender.SendEmailAsync(student.Email, "New user", emailBody);
                                 var usCheck = _dbContext.Users.Any(x => x.Email == row.Cell(1).Value.ToString());
                                 if (usCheck)
                                 {

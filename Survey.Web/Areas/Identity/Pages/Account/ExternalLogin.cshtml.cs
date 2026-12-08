@@ -27,18 +27,21 @@ namespace Survey.Web.Areas.Identity.Pages.Account
         private readonly IEmailSender _emailSender;
         private readonly ILogger<ExternalLoginModel> _logger;
         private readonly ApplicationDbContext _db;
+        private readonly IConfiguration _configuration;
         public ExternalLoginModel(
             SignInManager<IdentityUser> signInManager,
             UserManager<IdentityUser> userManager,
             ILogger<ExternalLoginModel> logger,
             IEmailSender emailSender,
-            ApplicationDbContext db)
+            ApplicationDbContext db,
+            IConfiguration configuration)
         {
             _signInManager = signInManager;
             _userManager = userManager;
             _logger = logger;
             _emailSender = emailSender;
             _db = db;
+            _configuration = configuration;
         }
 
         [BindProperty]
@@ -131,8 +134,8 @@ namespace Survey.Web.Areas.Identity.Pages.Account
                 ErrorMessage = "Error loading external login information during confirmation.";
                 return RedirectToPage("./Login", new { ReturnUrl = returnUrl });
             }
-            var DefaultRole = new ConfigurationBuilder().AddJsonFile("appsettings.json").Build().GetSection("AppSettings")["DefaultRole"];
-            var DefaultEmail = new ConfigurationBuilder().AddJsonFile("appsettings.json").Build().GetSection("AppSettings")["DefaultEmail"];
+            var defaultRole = _configuration["AppSettings:DefaultRole"];
+            var defaultEmail = _configuration["AppSettings:DefaultEmail"];
 
 
             if (ModelState.IsValid)
@@ -178,9 +181,11 @@ namespace Survey.Web.Areas.Identity.Pages.Account
 
                         if (result.Succeeded)
                         {
-                            if (Input.Email.Contains(DefaultEmail))
+                            if (!string.IsNullOrWhiteSpace(defaultEmail) &&
+                                !string.IsNullOrWhiteSpace(defaultRole) &&
+                                Input.Email.EndsWith(defaultEmail, StringComparison.OrdinalIgnoreCase))
                             {
-                                var rol = _db.Roles.FirstOrDefault(x => x.Name.Contains(DefaultRole));
+                                var rol = _db.Roles.FirstOrDefault(x => x.Name == defaultRole);
                                 IdentityUserRole<string> GoogleRole = new IdentityUserRole<string>()
                                 {
                                     UserId = user.Id,

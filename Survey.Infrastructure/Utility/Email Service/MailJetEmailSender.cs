@@ -13,7 +13,6 @@ namespace Survey.Infrastructure.Utility.Email_Service
     public class MailJetEmailSender : IEmailSender
     {
         private readonly IConfiguration _configuration;
-        public MailJetOptions _mailJetOptions;
 
         public MailJetEmailSender(IConfiguration configuration)
         {
@@ -21,9 +20,17 @@ namespace Survey.Infrastructure.Utility.Email_Service
         }
         public async Task SendEmailAsync(string email, string subject, string htmlMessage)
         {
-            _mailJetOptions = _configuration.GetSection("MailJet").Get<MailJetOptions>();
-            string admin_email =_mailJetOptions.Email;
-            MailjetClient client = new MailjetClient(_mailJetOptions.ApiKey, _mailJetOptions.SecretKey)
+            var mailJetOptions = _configuration.GetSection("MailJet").Get<MailJetOptions>();
+            if (mailJetOptions == null ||
+                string.IsNullOrWhiteSpace(mailJetOptions.ApiKey) ||
+                string.IsNullOrWhiteSpace(mailJetOptions.SecretKey) ||
+                string.IsNullOrWhiteSpace(mailJetOptions.Email))
+            {
+                throw new InvalidOperationException("MailJet is not configured. Set MailJet:ApiKey, MailJet:SecretKey, and MailJet:Email.");
+            }
+
+            string admin_email = mailJetOptions.Email;
+            MailjetClient client = new MailjetClient(mailJetOptions.ApiKey, mailJetOptions.SecretKey)
             {
                 Version = ApiVersion.V3_1,
             };
