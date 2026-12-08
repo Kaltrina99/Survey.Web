@@ -8,13 +8,10 @@
     <input type="submit" class="form-control file btn-info" value="Export Default Excel" />
 </form>
 <form enctype="multipart/form-data" id="uploadForm" method="post" asp-controller="Users" asp-action="ImportExcelFile">
-    
-        
-            <label></label>
-
-    <label class="col-lg-2 col-form-label" for="exampleSelect1">Upload File</label>
+    <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+    <label class="col-lg-2 col-form-label" for="file">Upload File</label>
     <div class="col-md-3 col-lg-2 custom-file file-input1">
-        <input type="file" name="FormFile" class="file " id="FormFile" class="form-control file btn-orange">
+        <input type="file" name="FormFile" class="form-control file btn-orange" id="file">
     </div>
     <input type="submit"  id="send" class="form-control file btn btn-success" value="Upload" />
 </form>

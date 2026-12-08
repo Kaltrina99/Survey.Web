@@ -42,19 +42,23 @@ namespace Survey.Web
             services.AddSingleton(typeof(IHttpContextAccessor), typeof(HttpContextAccessor));
             services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
 
-            services.AddAuthentication()
+            var authentication = services.AddAuthentication()
                 .AddCookie(options =>
                 {
                     options.Cookie.SameSite = SameSiteMode.None;
                     options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
                     options.Cookie.IsEssential = true;
-                })
-               .AddGoogle(options =>
-               {
-                   IConfigurationSection googleAuthSection = Configuration.GetSection("Authentication:Google");
+                });
 
-                   options.ClientId = googleAuthSection["ClientId"];
-                   options.ClientSecret = googleAuthSection["ClientSecret"];
+            var googleAuthSection = Configuration.GetSection("Authentication:Google");
+            var googleClientId = googleAuthSection["ClientId"];
+            var googleClientSecret = googleAuthSection["ClientSecret"];
+            if (!string.IsNullOrWhiteSpace(googleClientId) && !string.IsNullOrWhiteSpace(googleClientSecret))
+            {
+                authentication.AddGoogle(options =>
+               {
+                   options.ClientId = googleClientId;
+                   options.ClientSecret = googleClientSecret;
                    options.SaveTokens = true;
                    options.UserInformationEndpoint = "https://www.googleapis.com/oauth2/v2/userinfo";
                    options.ClaimActions.Clear();
@@ -65,7 +69,8 @@ namespace Survey.Web
                    options.ClaimActions.MapJsonKey("urn:google:profile", "link");
                    options.ClaimActions.MapJsonKey(ClaimTypes.Email, "email");
                    options.ClaimActions.MapJsonKey("picture", "picture");
-               });
+                });
+            }
 
             services.AddControllersWithViews();
             services.AddRazorPages(o => { o.Conventions.AllowAnonymousToPage("/Home/Index"); })
